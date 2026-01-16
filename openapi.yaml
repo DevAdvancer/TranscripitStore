@@ -1,0 +1,393 @@
+openapi: 3.0.3
+info:
+  title: Meeting Transcription JSON Storage API
+  description: |
+    Simple internal CRUD API for meeting transcriptions, storing data
+    in memory or JSON file.
+
+    ## Features
+    - CRUD operations for transcriptions
+    - In-memory or file-based storage
+    - JSON request/response format
+    - Comprehensive error handling
+
+    ## Storage Backends
+    - **memory**: In-memory storage (default, data lost on restart)
+    - **file**: File-based JSON storage with atomic writes and file locking
+
+    ## TODO
+    - Database migration (PostgreSQL, MongoDB)
+    - Authentication and authorization (JWT, OAuth2)
+    - Pagination and filtering
+    - Rate limiting
+    - Containerization (Docker)
+  version: 1.0.0
+  contact:
+    name: API Support
+  license:
+    name: MIT
+
+servers:
+  - url: http://localhost:3000
+    description: Development server
+
+tags:
+  - name: Info
+    description: API information endpoints
+  - name: Transcriptions
+    description: Transcription CRUD operations
+
+paths:
+  /:
+    get:
+      summary: API Information
+      description: Returns basic API information and available endpoints.
+      tags:
+        - Info
+      responses:
+        '200':
+          description: API information
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  name:
+                    type: string
+                    example: Meeting Transcription API
+                  version:
+                    type: string
+                    example: 1.0.0
+                  endpoints:
+                    type: object
+                    properties:
+                      transcriptions:
+                        type: string
+                        example: /transcriptions
+                      health:
+                        type: string
+                        example: /health
+
+  /health:
+    get:
+      summary: Health Check
+      description: Returns the current health status of the API.
+      tags:
+        - Info
+      responses:
+        '200':
+          description: Health status
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: healthy
+                  storage_type:
+                    type: string
+                    enum: [memory, file]
+                    example: memory
+                  record_count:
+                    type: integer
+                    example: 42
+                  max_records:
+                    type: integer
+                    example: 500
+
+  /transcriptions:
+    get:
+      summary: List Transcriptions
+      description: Retrieve all transcriptions.
+      tags:
+        - Transcriptions
+      responses:
+        '200':
+          description: List of transcriptions
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Transcription'
+        '500':
+          description: Storage error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+    post:
+      summary: Create Transcription
+      description: Create a new transcription record.
+      tags:
+        - Transcriptions
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TranscriptionCreate'
+      responses:
+        '201':
+          description: Created transcription
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Transcription'
+        '400':
+          description: Validation error or limit exceeded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                validation_error:
+                  summary: Missing required fields
+                  value:
+                    error: Validation Error
+                    details: "Missing required fields: id, timestamp"
+                limit_exceeded:
+                  summary: Max records exceeded
+                  value:
+                    error: Limit Exceeded
+                    details: "Maximum number of records (500) exceeded"
+        '409':
+          description: Duplicate ID
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: Duplicate transcription ID
+                details: "A transcription with id 'meeting-001' already exists."
+        '500':
+          description: Storage error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /transcriptions/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: Unique transcription ID
+        schema:
+          type: string
+
+    get:
+      summary: Get Transcription
+      description: Retrieve a single transcription by ID.
+      tags:
+        - Transcriptions
+      responses:
+        '200':
+          description: Transcription found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Transcription'
+        '404':
+          description: Transcription not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: Not Found
+                details: "No transcription found with id 'meeting-001'."
+        '500':
+          description: Storage error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+    put:
+      summary: Update Transcription
+      description: |
+        Update an existing transcription.
+
+        Partial updates are supported - only include fields you want to change.
+        The `id` field cannot be changed.
+      tags:
+        - Transcriptions
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TranscriptionUpdate'
+      responses:
+        '200':
+          description: Updated transcription
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Transcription'
+        '400':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Transcription not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Storage error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+    delete:
+      summary: Delete Transcription
+      description: Delete a transcription by ID.
+      tags:
+        - Transcriptions
+      responses:
+        '200':
+          description: Successfully deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  result:
+                    type: string
+                    example: deleted
+                  id:
+                    type: string
+                    example: meeting-001
+              example:
+                result: deleted
+                id: meeting-001
+        '404':
+          description: Transcription not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: Not Found
+                details: "No transcription found with id 'meeting-001'."
+        '500':
+          description: Storage error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+components:
+  schemas:
+    Transcription:
+      type: object
+      required:
+        - id
+        - timestamp
+        - content
+      properties:
+        id:
+          type: string
+          description: Unique identifier for the transcription
+          example: meeting-001
+        timestamp:
+          type: string
+          format: date-time
+          description: ISO 8601 formatted date/time of the meeting
+          example: "2026-01-16T12:00:00Z"
+        content:
+          type: string
+          description: The transcription text
+          example: "This is the meeting transcription content..."
+        author:
+          type: string
+          nullable: true
+          description: Name of the person who created the transcription
+          example: John Doe
+        tags:
+          type: array
+          nullable: true
+          items:
+            type: string
+          description: List of tags for categorization
+          example: ["quarterly", "sales"]
+
+    TranscriptionCreate:
+      type: object
+      required:
+        - id
+        - timestamp
+        - content
+      properties:
+        id:
+          type: string
+          description: Unique identifier for the transcription
+          example: meeting-001
+        timestamp:
+          type: string
+          format: date-time
+          description: ISO 8601 formatted date/time of the meeting
+          example: "2026-01-16T12:00:00Z"
+        content:
+          type: string
+          description: The transcription text
+          example: "This is the meeting transcription content..."
+        author:
+          type: string
+          description: Name of the person who created the transcription
+          example: John Doe
+        tags:
+          type: array
+          items:
+            type: string
+          description: List of tags for categorization
+          example: ["quarterly", "sales"]
+
+    TranscriptionUpdate:
+      type: object
+      description: Partial update - all fields are optional
+      properties:
+        timestamp:
+          type: string
+          format: date-time
+          description: ISO 8601 formatted date/time of the meeting
+          example: "2026-01-16T14:00:00Z"
+        content:
+          type: string
+          description: The transcription text
+          example: "Updated transcription content..."
+        author:
+          type: string
+          nullable: true
+          description: Name of the person who created the transcription
+          example: Jane Smith
+        tags:
+          type: array
+          nullable: true
+          items:
+            type: string
+          description: List of tags for categorization
+          example: ["updated", "tags"]
+
+    Error:
+      type: object
+      required:
+        - error
+        - details
+      properties:
+        error:
+          type: string
+          description: Error type
+          example: Validation Error
+        details:
+          type: string
+          description: Detailed error message
+          example: "Missing required fields: id, timestamp"
